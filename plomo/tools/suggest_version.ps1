@@ -3,7 +3,7 @@
 # (0.35-alpha2 -> 0.35-alpha3; 0.35-alpha1 when the alpha line is behind the release or does not exist yet).
 param([Parameter(Mandatory)][ValidateSet('release', 'alpha')][string]$Channel)
 $ErrorActionPreference = 'SilentlyContinue'
-$cdn = 'https://cdn.playplomo.com'
+$cdn = 'https://cdn.raidzone.online'
 
 function Get-Live($name) { try { (Invoke-RestMethod "$cdn/${name}?nocache=$([guid]::NewGuid())").version } catch { $null } }
 

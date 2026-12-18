@@ -1,0 +1,7 @@
+{
+  "host": "<TU_IP_O_DOMINIO_VPS>",
+  "user": "root",
+  "port": 22,
+  "key_path": "<RUTA_A_TU_LLAVE_PRIVADA_SSH>",
+  "remote_root": "/srv/plomo-cdn"
+}

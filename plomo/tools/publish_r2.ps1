@@ -12,16 +12,16 @@ param(
     [switch]$Yes                   # skip the confirmation after the comparison with what is published
 )
 $ErrorActionPreference = 'Stop'
-$cdn = 'https://cdn.playplomo.com'
+$cdn = 'https://cdn.raidzone.online'
 $root = Split-Path $PSScriptRoot -Parent
 $py = Join-Path $root '.tools\vcpkg\downloads\tools\python\python-3.14.7-x64\python.exe'
 $out = Join-Path $root "$Channel-$Version"
 $filesDir = if ($Channel -eq 'alpha') { 'files-alpha' } else { 'files' }
 $manifestName = if ($Channel -eq 'alpha') { 'manifest-alpha.json' } else { 'manifest.json' }
 
-. "$PSScriptRoot\r2_common.ps1"
-Write-Host "Comprobando la conexion con R2..."
-Invoke-R2 check
+. "$PSScriptRoot\vps_common.ps1"
+Write-Host "Comprobando la conexion SSH con el VPS..."
+Invoke-VpsSync check
 
 # Everything from here on runs inside try/finally so the generated package is always removed at the end.
 try {
@@ -73,8 +73,8 @@ if (-not $Yes) {
 
 # Files first, manifest last, so nobody is told about a version that is not fully uploaded.
 # No /MIR on purpose: old files stay in the bucket, the launcher only reads what the manifest lists.
-Invoke-R2 sync "$out\files" $filesDir
-Invoke-R2 put "$out\$manifestName" $manifestName --content-type application/json
+Invoke-VpsSync sync "$out\files" $filesDir
+Invoke-VpsSync put "$out\$manifestName" $manifestName --content-type application/json
 
 # Verification through the public URL, the same one the launcher uses.
 # The CDN can take a moment to show the new manifest: retry instead of failing.
@@ -99,7 +99,7 @@ while ((Get-Date) -lt $deadline) {
     }
     Start-Sleep -Seconds 15
 }
-if (-not $ok) { throw "Pasaron 20 min y el CDN no muestra $manifestName en la version $Version. Los archivos ya estan en R2; vuelve a comprobar $cdn/$manifestName mas tarde." }
+if (-not $ok) { throw "Pasaron 20 min y el CDN no muestra $manifestName en la version $Version. Los archivos ya estan en el VPS; vuelve a comprobar $cdn/$manifestName mas tarde." }
 "OK: PLOMO $Version ($Channel) publicado en $cdn/$manifestName"
 } finally {
     # The package is derived data (hundreds of MB): remove it whether the run succeeded, failed or was cancelled,

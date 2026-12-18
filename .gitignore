@@ -71,6 +71,8 @@ __pycache__/
 accounts.json
 PLOMO.cfg
 
-# Credenciales de R2: nunca al repositorio
+# Credenciales de R2 / VPS: nunca al repositorio
 r2-config.json
 plomo/tools/r2-config.json
+vps-config.json
+plomo/tools/vps-config.json

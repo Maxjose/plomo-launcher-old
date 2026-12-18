@@ -13,7 +13,7 @@ param(
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $repo = 'Maxjose/plomo-launcher'
-$cdn = 'https://cdn.playplomo.com'
+$cdn = 'https://cdn.raidzone.online'
 $headers = @{ 'User-Agent' = 'PLOMO-publish-launcher' }
 
 $api = if ($Tag) { "https://api.github.com/repos/$repo/releases/tags/$Tag" } else { "https://api.github.com/repos/$repo/releases/latest" }
@@ -59,10 +59,10 @@ if ($current -and ([version]$current.version -gt [version]$version) -and -not $A
 }
 if ($DryRun) { "Prueba: no se escribio nada."; return }
 
-. "$PSScriptRoot\r2_common.ps1"
+. "$PSScriptRoot\vps_common.ps1"
 $tmpJson = Join-Path ([IO.Path]::GetTempPath()) 'plomo-launcher.json'
 [IO.File]::WriteAllText($tmpJson, $json, (New-Object Text.UTF8Encoding($false)))
-try { Invoke-R2 put $tmpJson 'launcher/launcher.json' --content-type application/json } finally { Remove-Item $tmpJson -ErrorAction SilentlyContinue }
+try { Invoke-VpsSync put $tmpJson 'launcher/launcher.json' --content-type application/json } finally { Remove-Item $tmpJson -ErrorAction SilentlyContinue }
 
 # Verification through the public URL; the CDN can take a moment to show it, so retry for a while.
 $deadline = (Get-Date).AddMinutes(20)
@@ -78,5 +78,5 @@ while ((Get-Date) -lt $deadline) {
     }
     Start-Sleep -Seconds 15
 }
-if (-not $ok) { throw "Pasaron 20 min y el CDN no muestra launcher.json en la version $version. El archivo ya esta en R2; vuelve a comprobar $cdn/launcher/launcher.json mas tarde." }
+if (-not $ok) { throw "Pasaron 20 min y el CDN no muestra launcher.json en la version $version. El archivo ya esta en el VPS; vuelve a comprobar $cdn/launcher/launcher.json mas tarde." }
 "OK: launcher $version anunciado en $cdn/launcher/launcher.json"

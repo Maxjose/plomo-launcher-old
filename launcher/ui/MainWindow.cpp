@@ -501,7 +501,7 @@ void MainWindow::retranslateUi()
 MainWindow::~MainWindow() {}
 
 namespace {
-constexpr auto kLauncherInfoUrl = "https://cdn.playplomo.com/launcher/launcher.json";
+constexpr auto kLauncherInfoUrl = "https://cdn.raidzone.online/launcher/launcher.json";
 constexpr auto kDownloadPageFallback = "https://playplomo.com/launcher/";
 }  // namespace
 

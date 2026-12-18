@@ -71,7 +71,7 @@ def main() -> int:
     parser.add_argument("--minecraft", default="1.20.1")
     parser.add_argument("--forge", default="47.4.16")
     parser.add_argument("--out", type=Path, default=Path("meta-mirror"))
-    parser.add_argument("--cdn", default="https://cdn.playplomo.com/meta/", help="public URL that --out will be uploaded to")
+    parser.add_argument("--cdn", default="https://cdn.raidzone.online/meta/", help="public URL that --out will be uploaded to")
     args = parser.parse_args()
 
     root = json.loads(fetch("index.json"))
