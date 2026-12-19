@@ -68,39 +68,64 @@ def pick(entries, wanted):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--minecraft", default="1.20.1")
-    parser.add_argument("--forge", default="47.4.16")
+    parser.add_argument("--minecraft", default="1.20.1,1.21.1", help="comma-separated Minecraft versions")
+    parser.add_argument("--forge", default="47.4.16", help="comma-separated Forge versions (optional)")
+    parser.add_argument("--neoforge", default="21.1.268", help="comma-separated NeoForge versions (optional)")
     parser.add_argument("--out", type=Path, default=Path("meta-mirror"))
     parser.add_argument("--cdn", default="https://cdn.playplomo.com/meta/", help="public URL that --out will be uploaded to")
     args = parser.parse_args()
+
+    mc_versions = [v.strip() for v in args.minecraft.split(",") if v.strip()]
+    forge_versions = [v.strip() for v in args.forge.split(",") if v.strip()]
+    neoforge_versions = [v.strip() for v in args.neoforge.split(",") if v.strip()]
 
     root = json.loads(fetch("index.json"))
     root_entries = {package["uid"]: package for package in root["packages"]}
     out = args.out / "v1"
     out.mkdir(parents=True, exist_ok=True)
 
-    selected = {}  # uid -> versions to publish (None means all)
-    for uid in ("net.minecraft", "net.minecraftforge", "org.lwjgl3", *ALWAYS_ALL):
+    wanted_uids = ["net.minecraft", "org.lwjgl3", *ALWAYS_ALL]
+    if forge_versions:
+        wanted_uids.append("net.minecraftforge")
+    if neoforge_versions:
+        wanted_uids.append("net.neoforged")
+
+    selected = {}  # uid -> versions to publish
+    for uid in wanted_uids:
         if uid not in root_entries:
             raise SystemExit(f"Package {uid} missing upstream")
     packages = {}
     for uid in root_entries:
-        if uid not in ("net.minecraft", "net.minecraftforge", "org.lwjgl3", *ALWAYS_ALL):
+        if uid not in wanted_uids:
             continue
         raw = fetch(f"{uid}/index.json")
         if sha256(raw) != root_entries[uid]["sha256"]:
             raise SystemExit(f"Hash mismatch for {uid}/index.json")
         packages[uid] = json.loads(raw)
 
-    minecraft_entry = pick(packages["net.minecraft"]["versions"], [args.minecraft])[0]
-    forge_entry = pick(packages["net.minecraftforge"]["versions"], [args.forge])[0]
-    if not any(r.get("uid") == "net.minecraft" and r.get("equals") == args.minecraft for r in forge_entry.get("requires", [])):
-        raise SystemExit(f"Forge {args.forge} does not target Minecraft {args.minecraft}")
-    lwjgl = [r.get("suggests") or r.get("equals") for r in minecraft_entry.get("requires", []) if r.get("uid") == "org.lwjgl3"]
-    if not lwjgl or not all(lwjgl):
-        raise SystemExit("Could not work out the LWJGL version required by this Minecraft version")
-    selected["net.minecraft"] = [args.minecraft]
-    selected["net.minecraftforge"] = [args.forge]
+    mc_entries = pick(packages["net.minecraft"]["versions"], mc_versions)
+    lwjgl = []
+    for mc_entry in mc_entries:
+        reqs = [r.get("suggests") or r.get("equals") for r in mc_entry.get("requires", []) if r.get("uid") == "org.lwjgl3"]
+        if not reqs or not all(reqs):
+            raise SystemExit(f"Could not work out the LWJGL version required by Minecraft {mc_entry['version']}")
+        for v in reqs:
+            if v not in lwjgl:
+                lwjgl.append(v)
+
+    if forge_versions:
+        for forge_entry in pick(packages["net.minecraftforge"]["versions"], forge_versions):
+            if not any(r.get("uid") == "net.minecraft" and r.get("equals") in mc_versions for r in forge_entry.get("requires", [])):
+                raise SystemExit(f"Forge {forge_entry['version']} does not target any of Minecraft {mc_versions}")
+        selected["net.minecraftforge"] = forge_versions
+
+    if neoforge_versions:
+        for nf_entry in pick(packages["net.neoforged"]["versions"], neoforge_versions):
+            if not any(r.get("uid") == "net.minecraft" and r.get("equals") in mc_versions for r in nf_entry.get("requires", [])):
+                raise SystemExit(f"NeoForge {nf_entry['version']} does not target any of Minecraft {mc_versions}")
+        selected["net.neoforged"] = neoforge_versions
+
+    selected["net.minecraft"] = mc_versions
     selected["org.lwjgl3"] = lwjgl
     for uid in ALWAYS_ALL:
         selected[uid] = [entry["version"] for entry in packages[uid]["versions"]]

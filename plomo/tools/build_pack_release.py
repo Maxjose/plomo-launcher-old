@@ -32,20 +32,61 @@ EXCLUDED_FILES = {
 }
 # Client config that holds the server the PLOMO start screen connects to. Alpha builds point at the alpha server and
 # releases at the real one, whatever address the source instance has.
-CLIENT_CONFIG = "config/plomo-client.toml"
+# PLOMO 1.x uses config/plomo-client.toml; PLOMO 2.0 uses config/plomo/config.json.
+CLIENT_CONFIG_TOML = "config/plomo-client.toml"
+CLIENT_CONFIG_JSON = "config/plomo/config.json"
 RELEASE_SERVER = "plomo.raidzone.online"
 FML_CONFIG = "config/fml.toml"
 _EARLY_PROVIDER = re.compile(r'^\s*earlyWindowProvider\s*=\s*"PlomoEarlyLoading"', re.MULTILINE)
 _SERVER_LINE = re.compile(r'^(\s*serverAddress\s*=\s*)"[^"]*"', re.MULTILINE)
 
 
-def set_server_address(data: bytes, address: str) -> bytes:
-    """Return the client config with serverAddress replaced; fail if the line is not there."""
+def set_server_address_toml(data: bytes, address: str) -> bytes:
+    """Return the TOML client config with serverAddress replaced; fail if the line is not there."""
     text = data.decode("utf-8")
     new, count = _SERVER_LINE.subn(lambda m: f'{m.group(1)}"{address}"', text, count=1)
     if count != 1:
-        raise ValueError(f"{CLIENT_CONFIG} has no serverAddress line")
+        raise ValueError(f"{CLIENT_CONFIG_TOML} has no serverAddress line")
     return new.encode("utf-8")
+
+
+def set_server_address_json(data: bytes, address: str) -> bytes:
+    """Return the JSON client config with serverAddress replaced."""
+    obj = json.loads(data.decode("utf-8-sig"))
+    if not isinstance(obj, dict):
+        raise ValueError(f"{CLIENT_CONFIG_JSON} must be a JSON object")
+    obj["serverAddress"] = address
+    return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def infer_java_version(mc_version: str) -> int:
+    parts = [int(p) for p in re.findall(r"\d+", mc_version)[:3]]
+    while len(parts) < 3:
+        parts.append(0)
+    return 21 if tuple(parts) >= (1, 20, 5) else 17
+
+
+def detect_pack_from_curseforge(archive) -> dict | None:
+    if "minecraftinstance.json" not in archive.namelist():
+        return None
+    meta = json.loads(archive.read("minecraftinstance.json").decode("utf-8-sig"))
+    mc = str(meta.get("gameVersion") or "").strip()
+    loader = meta.get("baseModLoader") or {}
+    loader_name = str(loader.get("name") or "").lower()
+    loader_ver = str(loader.get("forgeVersion") or "").strip()
+    if not mc or not loader_ver:
+        return None
+    if loader_name.startswith("neoforge"):
+        return {"formatVersion": 1, "components": [
+            {"important": True, "uid": "net.minecraft", "version": mc},
+            {"uid": "net.neoforged", "version": loader_ver},
+        ]}
+    if loader_name.startswith("forge"):
+        return {"formatVersion": 1, "components": [
+            {"important": True, "uid": "net.minecraft", "version": mc},
+            {"uid": "net.minecraftforge", "version": loader_ver},
+        ]}
+    return None
 
 
 def server_address(data: bytes) -> str:
@@ -161,10 +202,14 @@ def main() -> int:
                 root = roots.pop()
             else:
                 raise ValueError(f"Expected the pack folders (config, mods, ...) or a single wrapper folder, found {sorted(roots)[:5]}")
-            pack = PACK_COMPONENTS
+            pack = detect_pack_from_curseforge(archive) or PACK_COMPONENTS
         components = {item["uid"]: item["version"] for item in pack["components"]}
-        if components.get("net.minecraft") != "1.20.1" or components.get("net.minecraftforge") != "47.4.16":
-            raise ValueError("Expected Minecraft 1.20.1 and Forge 47.4.16")
+        mc_version = components.get("net.minecraft")
+        forge_version = components.get("net.minecraftforge")
+        neoforge_version = components.get("net.neoforged")
+        if not mc_version or (not forge_version and not neoforge_version):
+            raise ValueError(f"Expected net.minecraft and either net.minecraftforge or net.neoforged, found {components}")
+        java_version = infer_java_version(mc_version)
         # Without earlyWindowProvider = "PlomoEarlyLoading" in fml.toml Forge uses its own loading screen and the
         # plomo-early-loading mod does nothing: refuse a pack whose fml.toml does not enable it, warn if it is missing.
         fml = next((m for m in archive.infolist() if not m.is_dir() and managed_path(m.filename, root) == FML_CONFIG), None)
@@ -185,11 +230,15 @@ def main() -> int:
             seen.add(rel.casefold())
             digest = hashlib.sha256()
             target = args.output_dir / "files" / Path(*PurePosixPath(rel).parts)
-            if rel == CLIENT_CONFIG:
-                # The test instance the pack comes from points at the alpha server. Force the right address for the channel
-                # so it is never forgotten: alpha servers for alpha builds, the real server for releases.
+            if rel in (CLIENT_CONFIG_TOML, CLIENT_CONFIG_JSON):
+                # Force the right serverAddress for the channel so it is never forgotten:
+                # alpha servers for alpha builds, the real server for releases.
                 data = archive.read(member)
-                data = set_server_address(data, args.alpha_server if args.channel == "alpha" else args.release_server)
+                target_server = args.alpha_server if args.channel == "alpha" else args.release_server
+                if rel == CLIENT_CONFIG_JSON:
+                    data = set_server_address_json(data, target_server)
+                else:
+                    data = set_server_address_toml(data, target_server)
                 client_config_checked = True
                 digest.update(data)
                 if args.materialize:
@@ -214,19 +263,22 @@ def main() -> int:
             files.append({"path": rel, "size": member.file_size, "sha256": digest.hexdigest()})
 
     if args.channel == "alpha" and not client_config_checked:
-        raise ValueError(f"{CLIENT_CONFIG} is not in the ZIP; the alpha would connect to the real server")
+        raise ValueError(f"Neither {CLIENT_CONFIG_JSON} nor {CLIENT_CONFIG_TOML} is in the pack; the alpha would connect to the real server")
     files.sort(key=lambda item: item["path"].casefold())
     manifest = {
         "schema": 1,
         "pack": "PLOMO",
         "version": args.version,
-        "minecraft": "1.20.1",
-        "forge": "47.4.16",
-        "java": 17,
+        "minecraft": mc_version,
+        "java": java_version,
         "mmc_pack": pack,
         "base_url": args.base_url.rstrip("/") + "/",
         "files": files,
     }
+    if forge_version:
+        manifest["forge"] = forge_version
+    if neoforge_version:
+        manifest["neoforge"] = neoforge_version
     if args.channel == "alpha":
         manifest["channel"] = "alpha"  # the launcher shows "(alpha)" next to the installed version
     destination = args.output_dir / ("manifest-alpha.json" if args.channel == "alpha" else "manifest.json")

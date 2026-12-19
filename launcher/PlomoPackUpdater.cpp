@@ -248,10 +248,13 @@ void PlomoPackUpdater::check()
             return;
         }
         m_manifest = document.object();
+        const bool hasLoader = !m_manifest.value("forge").toString().isEmpty() ||
+                               !m_manifest.value("neoforge").toString().isEmpty();
+        const auto mmcPack = m_manifest.value("mmc_pack").toObject();
         if (m_manifest.value("schema").toInt() != 1 || m_manifest.value("pack").toString() != "PLOMO" ||
-            m_manifest.value("minecraft").toString() != "1.20.1" ||
-            m_manifest.value("forge").toString() != "47.4.16" ||
-            m_manifest.value("java").toInt() != 17 || !m_manifest.value("mmc_pack").isObject() ||
+            m_manifest.value("minecraft").toString().isEmpty() || !hasLoader ||
+            m_manifest.value("java").toInt() < 8 || !m_manifest.value("mmc_pack").isObject() ||
+            mmcPack.value("components").toArray().isEmpty() ||
             !m_manifest.value("files").isArray() || m_manifest.value("version").toString().isEmpty()) {
             fail(tr("La versión publicada de PLOMO no es compatible con este launcher"));
             return;
@@ -449,9 +452,10 @@ void PlomoPackUpdater::finishInstall()
     const QDir root(m_instanceRoot);
     const auto packPath = root.filePath("mmc-pack.json");
     const auto configPath = root.filePath("instance.cfg");
-    if (!QFileInfo::exists(packPath) &&
-        !writeAtomic(packPath, QJsonDocument(m_manifest.value("mmc_pack").toObject()).toJson())) {
-        fail(tr("No se pudieron crear los metadatos de la instancia PLOMO"));
+    // Always sync mmc-pack.json with the installed manifest so switching channels (e.g. 1.20.1 Forge <-> 1.21.1 NeoForge)
+    // updates the Minecraft/loader components cleanly.
+    if (!writeAtomic(packPath, QJsonDocument(m_manifest.value("mmc_pack").toObject()).toJson())) {
+        fail(tr("No se pudieron actualizar los metadatos de la instancia PLOMO"));
         return;
     }
     if (!QFileInfo::exists(configPath) &&
