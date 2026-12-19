@@ -51,7 +51,7 @@ jobs:
           -DVCPKG_TARGET_TRIPLET=x64-windows
           -DLauncher_BUILD_PLATFORM=plomo
           -DLauncher_LOGIN_CALLBACK_URL=https://playplomo.com/login-success/
-          -DLauncher_META_URL=https://cdn.raidzone.online/meta/v1/
+          -DLauncher_META_URL=https://cdn.playplomo.com/meta/v1/
 
       - name: Build
         run: cmake --build build --config Release

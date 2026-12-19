@@ -13,7 +13,7 @@ param(
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $repo = 'Maxjose/plomo-launcher'
-$cdn = 'https://cdn.raidzone.online'
+$cdn = 'https://cdn.playplomo.com'
 $headers = @{ 'User-Agent' = 'PLOMO-publish-launcher' }
 
 $api = if ($Tag) { "https://api.github.com/repos/$repo/releases/tags/$Tag" } else { "https://api.github.com/repos/$repo/releases/latest" }

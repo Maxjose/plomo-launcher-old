@@ -12,7 +12,7 @@ param(
     [switch]$Yes                   # skip the confirmation after the comparison with what is published
 )
 $ErrorActionPreference = 'Stop'
-$cdn = 'https://cdn.raidzone.online'
+$cdn = 'https://cdn.playplomo.com'
 $root = Split-Path $PSScriptRoot -Parent
 $py = Join-Path $root '.tools\vcpkg\downloads\tools\python\python-3.14.7-x64\python.exe'
 $out = Join-Path $root "$Channel-$Version"

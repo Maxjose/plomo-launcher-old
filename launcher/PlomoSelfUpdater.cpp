@@ -39,7 +39,7 @@ bool PlomoSelfUpdater::isTrustedUrl(const QUrl& url, bool allowAnyHost)
     const QString host = url.host().toLower();
     if (host == "github.com")
         return url.path().startsWith("/Maxjose/plomo-launcher/releases/download/");
-    return host == "cdn.raidzone.online" || host == "cdn.playplomo.com" || host == "playplomo.com";
+    return host == "cdn.playplomo.com" || host == "playplomo.com";
 }
 
 bool PlomoSelfUpdater::isValidSha256(const QString& sha256)

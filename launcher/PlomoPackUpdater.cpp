@@ -19,8 +19,8 @@
 #include <utility>
 
 namespace {
-constexpr auto kReleaseManifestUrl = "https://cdn.raidzone.online/manifest.json";
-constexpr auto kAlphaManifestUrl = "https://cdn.raidzone.online/manifest-alpha.json";
+constexpr auto kReleaseManifestUrl = "https://cdn.playplomo.com/manifest.json";
+constexpr auto kAlphaManifestUrl = "https://cdn.playplomo.com/manifest-alpha.json";
 // Simultaneous file downloads. Thousands of small files make per-request latency the bottleneck, not bandwidth.
 constexpr int kParallelDownloads = 16;  // 18 made Cloudflare answer "excessive load" over HTTP/2
 constexpr int kMaxAttempts = 4;
